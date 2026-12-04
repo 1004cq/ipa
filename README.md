@@ -9,6 +9,7 @@
 - 根据真实应用信息生成 OTA `manifest.plist`，返回 `itms-services://` 安装链接。
 - 生成合法的 UDID 收集 `.mobileconfig`，解析 iOS XML/binary plist 回调并保存到 `udids/udids.json`。
 - Vue 3 CDN 单页前端，包含分阶段进度、移动端/桌面端适配、任务列表、失败日志查看和 UDID 管理页面。
+- 前端支持浅色/深色主题和中文/English 切换，偏好保存在当前浏览器的 `localStorage` 中，无需改动后端配置。
 - 可选 API Token、Docker/Compose、systemd 和 Nginx 部署配置。
 
 ## 本地运行
@@ -52,6 +53,8 @@ X-API-Token: <AUTH_TOKEN>
 go test ./...
 go vet ./...
 ```
+
+移动端打开页面后，可在顶部切换主题和语言；主题会跟随系统深色偏好初始化，手动选择后以浏览器中的设置为准。语言切换只影响界面文案，不会改变 IPA、Bundle ID、UDID 或任务日志中的原始数据。
 
 测试覆盖 XML plist、IPA 元数据和 manifest。生产环境建议通过 Nginx 提供 HTTPS，并限制 `/api/` 的请求速率。
 
