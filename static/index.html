@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>IPA 签名安装</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
   <style>
     :root {
       --bg: #f2f2f7;
@@ -22,16 +23,8 @@
       color: var(--text);
       padding: 20px;
     }
-    .container {
-      max-width: 480px;
-      margin: 0 auto;
-    }
-    h1 {
-      font-size: 28px;
-      font-weight: 700;
-      margin: 10px 0 24px;
-      text-align: center;
-    }
+    .container { max-width: 480px; margin: 0 auto; }
+    h1 { font-size: 28px; font-weight: 700; margin: 10px 0 24px; text-align: center; }
     .card {
       background: var(--card);
       border-radius: 16px;
@@ -39,11 +32,7 @@
       margin-bottom: 16px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.08);
     }
-    .card h2 {
-      font-size: 17px;
-      margin: 0 0 12px;
-      font-weight: 600;
-    }
+    .card h2 { font-size: 17px; margin: 0 0 12px; font-weight: 600; }
     .btn {
       display: inline-block;
       background: var(--primary);
@@ -58,7 +47,8 @@
       width: 100%;
       text-align: center;
     }
-    .btn:active { opacity: 0.8; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn:active:not(:disabled) { opacity: 0.8; }
     .file-input {
       width: 100%;
       padding: 12px;
@@ -72,107 +62,115 @@
       padding: 16px;
       border-radius: 12px;
       background: #f2f2f7;
-      display: none;
     }
-    .result a {
-      color: var(--primary);
-      font-weight: 500;
-      word-break: break-all;
-    }
-    .status {
-      font-size: 15px;
-      color: var(--secondary);
-    }
+    .result a { color: var(--primary); font-weight: 500; word-break: break-all; }
+    .status { font-size: 15px; color: var(--secondary); }
     .success { color: var(--success); }
     .error { color: var(--danger); }
-    footer {
-      text-align: center;
-      color: var(--secondary);
-      font-size: 13px;
-      margin-top: 30px;
-    }
+    footer { text-align: center; color: var(--secondary); font-size: 13px; margin-top: 30px; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <h1>IPA 签名</h1>
+  <div id="app">
+    <div class="container">
+      <h1>IPA 签名</h1>
 
-    <div class="card">
-      <h2>1. 获取设备 UDID</h2>
-      <p style="color:var(--secondary);font-size:14px;margin:0 0 12px;">Ad Hoc 证书必须先收集 UDID</p>
-      <a class="btn" href="/api/udid/config" download>下载描述文件</a>
+      <div class="card">
+        <h2>1. 获取设备 UDID</h2>
+        <p style="color:var(--secondary);font-size:14px;margin:0 0 12px;">Ad Hoc 证书必须先收集 UDID</p>
+        <a class="btn" href="/api/udid/config" download>下载描述文件</a>
+      </div>
+
+      <div class="card">
+        <h2>2. 上传 IPA 签名</h2>
+        <form @submit.prevent="submit">
+          <input class="file-input" type="file" ref="fileInput" accept=".ipa" required>
+          <button class="btn" type="submit" :disabled="loading">
+            {{ loading ? '处理中...' : '开始签名' }}
+          </button>
+        </form>
+
+        <div v-if="result.show" class="result">
+          <div v-if="result.type === 'error'" class="error">{{ result.message }}</div>
+          <div v-else-if="result.type === 'success'" class="success">
+            签名成功<br>
+            <a :href="result.installUrl">点击安装</a>
+            <p style="font-size:13px;color:var(--secondary);margin:8px 0 0;">请使用 Safari 打开</p>
+          </div>
+          <div v-else class="status">{{ result.message }}</div>
+        </div>
+      </div>
+
+      <footer>请使用 iPhone Safari 打开安装链接</footer>
     </div>
-
-    <div class="card">
-      <h2>2. 上传 IPA 签名</h2>
-      <form id="form">
-        <input class="file-input" type="file" name="ipa" accept=".ipa" required>
-        <button class="btn" type="submit">开始签名</button>
-      </form>
-      <div id="result" class="result"></div>
-    </div>
-
-    <footer>请使用 iPhone Safari 打开安装链接</footer>
   </div>
 
   <script>
-    const form = document.getElementById('form');
-    const result = document.getElementById('result');
+    const { createApp } = Vue;
 
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const btn = form.querySelector('button');
-      btn.disabled = true;
-      btn.textContent = '上传中...';
+    createApp({
+      data() {
+        return {
+          loading: false,
+          result: { show: false, type: '', message: '', installUrl: '' }
+        };
+      },
+      methods: {
+        async submit() {
+          const file = this.$refs.fileInput.files[0];
+          if (!file) return;
 
-      const fd = new FormData(form);
-      try {
-        const res = await fetch('/api/sign', { method: 'POST', body: fd });
-        const data = await res.json();
+          this.loading = true;
+          this.result = { show: true, type: 'status', message: '上传中...' };
 
-        result.style.display = 'block';
-        if (!data.success) {
-          result.innerHTML = `<div class="error">失败：${data.error || '未知错误'}</div>`;
-          btn.disabled = false;
-          btn.textContent = '开始签名';
-          return;
-        }
+          const fd = new FormData();
+          fd.append('ipa', file);
 
-        result.innerHTML = `<div class="status">任务已提交，正在签名...</div>`;
-        pollStatus(data.jobId);
-      } catch (err) {
-        result.style.display = 'block';
-        result.innerHTML = `<div class="error">网络错误</div>`;
-        btn.disabled = false;
-        btn.textContent = '开始签名';
-      }
-    };
+          try {
+            const res = await fetch('/api/sign', { method: 'POST', body: fd });
+            const data = await res.json();
 
-    async function pollStatus(jobId) {
-      const timer = setInterval(async () => {
-        try {
-          const res = await fetch(`/api/job/${jobId}`);
-          const job = await res.json();
-          if (job.status === 'success') {
-            clearInterval(timer);
-            result.innerHTML = `
-              <div class="success">签名成功</div>
-              <p><a href="${job.installUrl}">点击安装</a></p>
-              <p style="font-size:13px;color:var(--secondary);">请使用 Safari 打开</p>
-            `;
-            form.querySelector('button').disabled = false;
-            form.querySelector('button').textContent = '开始签名';
-          } else if (job.status === 'failed') {
-            clearInterval(timer);
-            result.innerHTML = `<div class="error">签名失败：${job.error || '未知错误'}</div>`;
-            form.querySelector('button').disabled = false;
-            form.querySelector('button').textContent = '开始签名';
-          } else {
-            result.innerHTML = `<div class="status">状态：${job.status}...</div>`;
+            if (!data.success) {
+              this.result = { show: true, type: 'error', message: data.error || '上传失败' };
+              this.loading = false;
+              return;
+            }
+
+            this.result = { show: true, type: 'status', message: '任务已提交，正在签名...' };
+            this.pollStatus(data.jobId);
+          } catch (e) {
+            this.result = { show: true, type: 'error', message: '网络错误' };
+            this.loading = false;
           }
-        } catch (e) {}
-      }, 2000);
-    }
+        },
+
+        async pollStatus(jobId) {
+          const timer = setInterval(async () => {
+            try {
+              const res = await fetch(`/api/job/${jobId}`);
+              const job = await res.json();
+
+              if (job.status === 'success') {
+                clearInterval(timer);
+                this.result = {
+                  show: true,
+                  type: 'success',
+                  message: '签名成功',
+                  installUrl: job.installUrl
+                };
+                this.loading = false;
+              } else if (job.status === 'failed') {
+                clearInterval(timer);
+                this.result = { show: true, type: 'error', message: job.error || '签名失败' };
+                this.loading = false;
+              } else {
+                this.result.message = `状态：${job.status}...`;
+              }
+            } catch (e) {}
+          }, 2000);
+        }
+      }
+    }).mount('#app');
   </script>
 </body>
 </html>
