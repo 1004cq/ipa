@@ -168,7 +168,11 @@ func handleUDIDCallback(cfg *Config) gin.HandlerFunc {
 			}
 			udidSessions.Unlock()
 		}
-		c.Redirect(http.StatusFound, "/udid-success")
+		redirect := "/udid-success"
+		if sessionID := strings.TrimSpace(c.Query("session")); sessionID != "" {
+			redirect += "?session=" + url.QueryEscape(sessionID)
+		}
+		c.Redirect(http.StatusFound, redirect)
 	}
 }
 

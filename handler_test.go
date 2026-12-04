@@ -99,6 +99,9 @@ func TestUDIDEnrollmentSession(t *testing.T) {
 	if response.Code != 302 {
 		t.Fatalf("callback status: %d", response.Code)
 	}
+	if location := response.Header().Get("Location"); !strings.Contains(location, "/udid-success?session="+session.SessionID) {
+		t.Fatalf("callback redirect lost session: %q", location)
+	}
 
 	response = httptest.NewRecorder()
 	r.ServeHTTP(response, httptest.NewRequest("GET", "/api/udid/session/"+session.SessionID, nil))
