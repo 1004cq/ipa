@@ -1,65 +1,22 @@
 # 功能清单
 
-## 1. 核心签名功能
+## 已完成
 
-- [ ] 用户上传 IPA 文件（支持大文件）
-- [ ] 使用固定 p12 + mobileprovision 调用 zsign 签名
-- [ ] 自动生成符合规范的 `manifest.plist`
-- [ ] 返回可直接点击的 `itms-services://` 安装链接
-- [ ] 生成二维码（便于手机扫描安装）
-- [ ] 支持强制修改 Bundle ID（`-b` 参数）
-- [ ] 支持修改应用名称（`-n` 参数）
+- IPA 上传大小、扩展名和 ZIP 结构校验。
+- 自动读取 XML/binary `Info.plist`，提取 Bundle ID、版本号和应用名称。
+- 使用真实元数据生成 OTA manifest 和安装链接。
+- 异步任务队列、并发 worker、任务超时、任务列表、状态查询。
+- zsign stdout/stderr 持久化到 `logs/<job-id>.log`。
+- 任务完成/失败后的上传临时文件清理。
+- 符合 Apple Profile Service 格式的 mobileconfig。
+- 解析 iOS XML/binary plist 回调，保存和查看 UDID。
+- 可选 Bearer/API Token 认证。
+- Docker、Compose、systemd、Nginx 和 cron 清理部署。
+- 移动端签名进度和 UDID 管理页面。
 
-## 2. UDID 收集（Ad Hoc 必需）
+## 当前边界
 
-- [ ] 生成符合 Apple 规范的 `.mobileconfig` 描述文件
-- [ ] 提供下载描述文件的页面
-- [ ] 接收 iOS 设备上报的 UDID、产品名称、系统版本等信息
-- [ ] 保存 UDID 到本地文件或数据库
-- [ ] 前端展示已收集的 UDID 列表
-- [ ] 提示管理员将新 UDID 加入 Apple 开发者后台的描述文件
-
-## 3. 管理功能
-
-- [ ] 查看所有已签名任务列表（时间、文件名、状态）
-- [ ] 下载已签名的 IPA
-- [ ] 手动删除过期文件
-- [ ] 查看当前使用的证书信息
-- [ ] 更换 p12 和 mobileprovision（热更新或重启生效）
-
-## 4. 安全与稳定性
-
-- [ ] 强制 HTTPS
-- [ ] 上传大小限制
-- [ ] 基础请求限流（防止恶意刷接口）
-- [ ] 定时清理临时文件（uploads / signed / plists）
-- [ ] 错误日志记录
-- [ ] 签名失败时清楚错误信息
-
-## 5. 用户体验
-
-- [ ] 简洁的上传页面
-- [ ] 签名进度提示（可选 WebSocket）
-- [ ] 安装链接一键复制
-- [ ] 移动端友好的页面布局
-- [ ] 支持直接在 iPhone Safari 中完成全部流程
-
-## 6. 未来功能（可选）
-
-- [ ] 自动解析 IPA 内部 Info.plist（Bundle ID、版本、图标）
-- [ ] 支持多个证书切换
-- [ ] 用户登录 / API Token 认证
-- [ ] 任务队列（避免并发签名占用过多资源）
-- [ ] App Store Connect API 自动生成/更新描述文件
-- [ ] 签名历史记录与统计
-- [ ] 邮件/短信通知签名完成
-
-## 7. 限制说明（必须知道）
-
-| 项目 | 说明 |
-|------|------|
-| 证书类型 | 仅支持 Ad Hoc / Development（需要 UDID） |
-| 设备数量 | 个人账号最多 100 台设备 |
-| 描述文件 | 必须包含目标设备 UDID，更新后需重新上传 |
-| 证书有效期 | 1 年，到期需重新生成 p12 |
-| 安装限制 | 只能在已登记 UDID 的设备上安装 |
+- 任务状态保存在内存，服务重启后历史任务不可查询；文件保留在磁盘直到清理脚本处理。
+- UDID 收集后不会自动调用 App Store Connect API 更新设备和描述文件。
+- 证书只支持通过配置文件指定的单个 p12 和 mobileprovision。
+- HTTPS、限流和公网访问控制建议由 Nginx 或云负载均衡提供。

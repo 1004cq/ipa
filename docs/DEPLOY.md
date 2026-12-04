@@ -1,48 +1,69 @@
 # 部署指南
 
-## 1. 服务器要求
+## 服务器准备
 
-- Ubuntu 22.04+ / Debian 12+
-- 已安装 zsign
-- 域名 + HTTPS
+推荐 Ubuntu 22.04+ 或 Debian 12+，准备公网域名和 HTTPS。`BASE_URL` 必须使用 HTTPS，且 `/api/udid/callback` 可以被 Apple 设备访问。
 
-## 2. 安装 zsign
+## systemd 部署
+
+```bash
+sudo mkdir -p /opt/ipa/{certs,uploads,signed,plists,udids,logs}
+sudo cp certs/cert.p12 /opt/ipa/certs/
+sudo cp certs/profile.mobileprovision /opt/ipa/certs/
+sudo cp bin/ipa-server /opt/ipa/ipa-server
+sudo cp -r static /opt/ipa/static
+sudo cp .env.example /opt/ipa/.env
+sudo chown -R www-data:www-data /opt/ipa
+sudo chmod 600 /opt/ipa/.env /opt/ipa/certs/*
+# 编辑 /opt/ipa/.env
+sudo cp deploy/ipa.service /etc/systemd/system/ipa.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now ipa
+sudo journalctl -u ipa -f
+```
+
+宿主机需要先安装 zsign 并放入 PATH：
 
 ```bash
 sudo apt update
-sudo apt install -y git g++ pkg-config libssl-dev unzip
-git clone https://github.com/zhlynn/zsign.git
-cd zsign/build/linux
-make clean && make
-sudo cp zsign /usr/local/bin/
+sudo apt install -y git g++ pkg-config libssl-dev
+sudo git clone https://github.com/zhlynn/zsign.git /tmp/zsign
+cd /tmp/zsign/build/linux && sudo make && sudo cp zsign /usr/local/bin/
 ```
 
-## 3. 部署服务
+## Docker Compose
+
+Dockerfile 会在构建阶段编译 zsign，并将前端 `static/` 一起复制到镜像，运行阶段只保留服务和 zsign。证书放在项目的 `certs/`，数据放在 `data/`：
 
 ```bash
-# 创建目录
-sudo mkdir -p /opt/ipa/{certs,uploads,signed,plists,udids,logs}
-sudo chown -R $USER:$USER /opt/ipa
-
-# 上传你的 p12 和 mobileprovision 到 /opt/ipa/certs/
-
-# 编译
-make build
-
-# 使用 systemd（参考 deploy/ipa.service）
+mkdir -p certs data
+cp .env.example .env
+# 修改 .env，并把 cert.p12/profile.mobileprovision 放入 certs/
+docker compose up -d --build
+docker compose logs -f ipa
 ```
 
-## 4. Nginx 示例
+如果使用旧版 Docker Compose，可执行 `docker-compose`。不要把包含 p12 或密码的 `.env` 提交到 Git。
 
-参考 `deploy/nginx.conf`。
+## Nginx
 
-## 5. Docker
+复制 `deploy/nginx.conf`，替换域名和证书路径。`client_max_body_size` 应与 `MAX_UPLOAD_SIZE` 一致或更大。Nginx 负责 HTTPS、静态 IPA/manifest 下载和反向代理；服务本身监听本机 8080。
+
+## 清理任务
+
+签名输入文件会在任务完成或失败后立即删除。已签名 IPA、manifest 和 zsign 日志按保留策略清理：
 
 ```bash
-docker build -t ipa-signer .
-docker run -d \
-  -v /opt/ipa:/opt/ipa \
-  -e P12_PASSWORD=yourpassword \
-  -p 8080:8080 \
-  ipa-signer
+sudo cp scripts/cleanup.sh /usr/local/sbin/ipa-cleanup
+sudo chmod +x /usr/local/sbin/ipa-cleanup
+sudo crontab -e
+# 每天 03:20 执行
+20 3 * * * DATA_DIR=/opt/ipa RETENTION=24h /usr/local/sbin/ipa-cleanup >> /var/log/ipa-cleanup.log 2>&1
 ```
+
+## 排查
+
+- 任务失败：查看 API 返回的 `error`，并检查 `/opt/ipa/logs/<job-id>.log`。
+- 超时：调整 `JOB_TIMEOUT`，同时确认 zsign、证书和 mobileprovision 路径可读。
+- 无法安装：确认 manifest 和 IPA URL 使用 HTTPS，目标 UDID 已包含在描述文件中，且 Nginx 能返回 `application/octet-stream` 的 IPA。
+- 上传失败：检查 `MAX_UPLOAD_SIZE`、Nginx 的 `client_max_body_size` 以及数据目录权限。

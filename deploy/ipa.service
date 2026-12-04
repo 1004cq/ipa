@@ -1,14 +1,21 @@
 [Unit]
 Description=IPA Signing Service
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
 User=www-data
+Group=www-data
 WorkingDirectory=/opt/ipa
 ExecStart=/opt/ipa/ipa-server
-Restart=always
+Restart=on-failure
+RestartSec=5
 EnvironmentFile=/opt/ipa/.env
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/ipa/uploads /opt/ipa/signed /opt/ipa/plists /opt/ipa/udids /opt/ipa/logs
 
 [Install]
 WantedBy=multi-user.target

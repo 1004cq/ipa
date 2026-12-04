@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,114 +17,167 @@ import (
 type JobStatus string
 
 const (
-	StatusPending  JobStatus = "pending"
-	StatusRunning  JobStatus = "running"
-	StatusSuccess  JobStatus = "success"
-	StatusFailed   JobStatus = "failed"
+	StatusPending JobStatus = "pending"
+	StatusRunning JobStatus = "running"
+	StatusSuccess JobStatus = "success"
+	StatusFailed  JobStatus = "failed"
 )
 
 type Job struct {
 	ID         string    `json:"id"`
 	Status     JobStatus `json:"status"`
+	Filename   string    `json:"filename,omitempty"`
+	App        AppInfo   `json:"app,omitempty"`
 	InstallURL string    `json:"installUrl,omitempty"`
 	Error      string    `json:"error,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
+	StartedAt  time.Time `json:"startedAt,omitempty"`
+	FinishedAt time.Time `json:"finishedAt,omitempty"`
 	InputPath  string    `json:"-"`
 	SignedPath string    `json:"-"`
 	PlistPath  string    `json:"-"`
+	LogPath    string    `json:"-"`
 }
 
 type JobQueue struct {
-	jobs    map[string]*Job
-	queue   chan *Job
-	mu      sync.RWMutex
-	workers int
-	cfg     *Config
+	jobs  map[string]*Job
+	queue chan *Job
+	mu    sync.RWMutex
+	cfg   *Config
 }
 
 func NewJobQueue(cfg *Config, workers int) *JobQueue {
-	jq := &JobQueue{
-		jobs:    make(map[string]*Job),
-		queue:   make(chan *Job, 100),
-		workers: workers,
-		cfg:     cfg,
+	if workers < 1 {
+		workers = 1
 	}
+	jq := &JobQueue{jobs: make(map[string]*Job), queue: make(chan *Job, cfg.QueueSize), cfg: cfg}
 	for i := 0; i < workers; i++ {
 		go jq.worker()
 	}
 	return jq
 }
 
-func (jq *JobQueue) Submit(inputPath string) *Job {
+func (jq *JobQueue) Submit(inputPath, filename string, app AppInfo) (*Job, error) {
 	id := uuid.New().String()
-	job := &Job{
-		ID:        id,
-		Status:    StatusPending,
-		CreatedAt: time.Now(),
-		InputPath: inputPath,
-		SignedPath: filepath.Join(jq.cfg.DataDir, "signed", id+".ipa"),
-		PlistPath:  filepath.Join(jq.cfg.DataDir, "plists", id+".plist"),
-	}
-
+	job := &Job{ID: id, Status: StatusPending, Filename: filename, App: app, CreatedAt: time.Now().UTC(), InputPath: inputPath, SignedPath: filepath.Join(jq.cfg.DataDir, "signed", id+".ipa"), PlistPath: filepath.Join(jq.cfg.DataDir, "plists", id+".plist"), LogPath: filepath.Join(jq.cfg.DataDir, "logs", id+".log")}
 	jq.mu.Lock()
+	jq.pruneLocked()
+	if len(jq.jobs) >= jq.cfg.MaxJobs {
+		jq.mu.Unlock()
+		return nil, errors.New("任务记录已达到上限，请稍后重试")
+	}
 	jq.jobs[id] = job
-	jq.mu.Unlock()
+	select {
+	case jq.queue <- job:
+		result := snapshotJob(job)
+		jq.mu.Unlock()
+		return result, nil
+	default:
+		delete(jq.jobs, id)
+		jq.mu.Unlock()
+		return nil, errors.New("任务队列已满")
+	}
+}
 
-	jq.queue <- job
-	return job
+func (jq *JobQueue) pruneLocked() {
+	if len(jq.jobs) == 0 {
+		return
+	}
+	cutoff := time.Now().Add(-jq.cfg.Retention * 2)
+	for id, job := range jq.jobs {
+		if (job.Status == StatusSuccess || job.Status == StatusFailed) && !job.FinishedAt.IsZero() && job.FinishedAt.Before(cutoff) {
+			delete(jq.jobs, id)
+		}
+	}
 }
 
 func (jq *JobQueue) Get(id string) (*Job, bool) {
 	jq.mu.RLock()
-	defer jq.mu.RUnlock()
 	job, ok := jq.jobs[id]
+	if ok {
+		job = snapshotJob(job)
+	}
+	jq.mu.RUnlock()
 	return job, ok
 }
-
+func (jq *JobQueue) List() []*Job {
+	jq.mu.RLock()
+	result := make([]*Job, 0, len(jq.jobs))
+	for _, job := range jq.jobs {
+		result = append(result, snapshotJob(job))
+	}
+	jq.mu.RUnlock()
+	sortJobs(result)
+	return result
+}
+func snapshotJob(job *Job) *Job { copy := *job; return &copy }
+func sortJobs(jobs []*Job) {
+	for i := 1; i < len(jobs); i++ {
+		for j := i; j > 0 && jobs[j].CreatedAt.After(jobs[j-1].CreatedAt); j-- {
+			jobs[j], jobs[j-1] = jobs[j-1], jobs[j]
+		}
+	}
+}
 func (jq *JobQueue) worker() {
 	for job := range jq.queue {
-		jq.process(job)
+		func() {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					jq.fail(job, fmt.Errorf("任务处理异常：%v", recovered))
+				}
+			}()
+			jq.process(job)
+		}()
 	}
 }
 
 func (jq *JobQueue) process(job *Job) {
-	jq.updateStatus(job, StatusRunning, "")
-
-	cmd := exec.Command("zsign",
-		"-k", jq.cfg.P12Path,
-		"-p", jq.cfg.P12Password,
-		"-m", jq.cfg.ProvPath,
-		"-o", job.SignedPath,
-		"-f", job.InputPath,
-	)
-
-	output, err := cmd.CombinedOutput()
+	jq.update(job, func(j *Job) { j.Status = StatusRunning; j.StartedAt = time.Now().UTC() })
+	defer os.Remove(job.InputPath)
+	if err := os.MkdirAll(filepath.Dir(job.LogPath), 0750); err != nil {
+		jq.fail(job, err)
+		return
+	}
+	logFile, err := os.OpenFile(job.LogPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
 	if err != nil {
-		jq.updateStatus(job, StatusFailed, fmt.Sprintf("zsign failed: %s", string(output)))
-		os.Remove(job.InputPath)
+		jq.fail(job, err)
 		return
 	}
-
-	// 生成 manifest
-	ipaURL := fmt.Sprintf("%s/signed/%s.ipa", jq.cfg.BaseURL, job.ID)
-	manifest := generateManifest(job.ID, "com.example.app", "1.0", "Signed App", ipaURL)
-	if err := os.WriteFile(job.PlistPath, []byte(manifest), 0644); err != nil {
-		jq.updateStatus(job, StatusFailed, "failed to write plist")
+	defer logFile.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), jq.cfg.JobTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "zsign", "-k", jq.cfg.P12Path, "-p", jq.cfg.P12Password, "-m", jq.cfg.ProvPath, "-o", job.SignedPath, "-f", job.InputPath)
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	err = cmd.Run()
+	if ctx.Err() == context.DeadlineExceeded {
+		jq.fail(job, fmt.Errorf("签名超时（超过 %s），详情见日志", jq.cfg.JobTimeout))
+		os.Remove(job.SignedPath)
 		return
 	}
-
-	installURL := fmt.Sprintf("itms-services://?action=download-manifest&url=%s/plists/%s.plist", jq.cfg.BaseURL, job.ID)
-	job.InstallURL = installURL
-	jq.updateStatus(job, StatusSuccess, "")
-
-	os.Remove(job.InputPath) // 清理上传文件
-}
-
-func (jq *JobQueue) updateStatus(job *Job, status JobStatus, errMsg string) {
-	jq.mu.Lock()
-	defer jq.mu.Unlock()
-	job.Status = status
-	if errMsg != "" {
-		job.Error = errMsg
+	if err != nil {
+		jq.fail(job, fmt.Errorf("zsign 执行失败：%v，详情见日志", err))
+		_ = os.Remove(job.SignedPath)
+		return
 	}
+	if info, statErr := os.Stat(job.SignedPath); statErr != nil || info.Size() == 0 {
+		jq.fail(job, errors.New("zsign 未生成有效的 IPA 文件，详情见日志"))
+		_ = os.Remove(job.SignedPath)
+		return
+	}
+	if err := os.WriteFile(job.PlistPath, []byte(generateManifest(job.App, fmt.Sprintf("%s/signed/%s.ipa", strings.TrimRight(jq.cfg.BaseURL, "/"), job.ID))), 0644); err != nil {
+		jq.fail(job, fmt.Errorf("写入 manifest 失败：%w", err))
+		_ = os.Remove(job.SignedPath)
+		_ = os.Remove(job.PlistPath)
+		return
+	}
+	jq.update(job, func(j *Job) {
+		j.InstallURL = fmt.Sprintf("itms-services://?action=download-manifest&url=%s/plists/%s.plist", strings.TrimRight(jq.cfg.BaseURL, "/"), job.ID)
+		j.Status = StatusSuccess
+		j.FinishedAt = time.Now().UTC()
+	})
 }
+
+func (jq *JobQueue) fail(job *Job, err error) {
+	jq.update(job, func(j *Job) { j.Status = StatusFailed; j.Error = err.Error(); j.FinishedAt = time.Now().UTC() })
+}
+func (jq *JobQueue) update(job *Job, fn func(*Job)) { jq.mu.Lock(); fn(job); jq.mu.Unlock() }

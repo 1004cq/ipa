@@ -1,47 +1,15 @@
-# 任务队列系统
+# 任务队列
 
-## 概述
+服务使用内存队列异步执行 zsign，默认 2 个 worker，队列容量 100。上传接口只负责保存和解析 IPA，然后返回任务 ID；签名过程不会阻塞上传请求。
 
-使用内存任务队列实现异步 IPA 签名，避免长时间签名阻塞 HTTP 请求。
+任务状态为 `pending`、`running`、`success` 或 `failed`。每个任务有创建、开始和结束时间，以及应用名称、Bundle ID、版本号。`JOB_TIMEOUT` 控制 zsign 最长运行时间，超时会终止子进程并保留日志。
 
-## 特点
-
-- 默认 2 个并发 worker
-- 提交任务后立即返回 Job ID
-- 支持状态轮询（pending / running / success / failed）
-- 签名完成后自动生成安装链接
-- 前端自动轮询状态
-
-## API
-
-### 提交签名任务
-```
-POST /api/sign
-Content-Type: multipart/form-data
-
-返回：
-{
-  "success": true,
-  "jobId": "xxx",
-  "status": "pending"
-}
+```text
+POST /api/sign       multipart 字段 ipa
+GET  /api/job/:id    查询一个任务
+GET  /api/jobs       查询当前进程的全部任务
 ```
 
-### 查询任务状态
-```
-GET /api/job/:id
+失败任务的详细 zsign 输出位于 `DATA_DIR/logs/<job-id>.log`。输入上传文件在任务结束后删除；成功生成的 IPA 和 manifest 按清理脚本的保留周期处理。
 
-返回：
-{
-  "id": "xxx",
-  "status": "success",
-  "installUrl": "itms-services://..."
-}
-```
-
-## 扩展建议
-
-- 增加 Redis 持久化（使用 asynq）
-- 支持任务优先级
-- 增加任务超时与重试
-- 持久化任务历史
+由于队列是内存实现，服务重启后任务列表会清空。需要跨重启恢复、重试或多实例部署时，再接入 Redis/数据库任务存储。
