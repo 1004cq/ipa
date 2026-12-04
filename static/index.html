@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IPA 签名安装</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 600px; margin: 40px auto; padding: 20px; }
+    button, input[type=file] { margin: 10px 0; }
+    .result { margin-top: 20px; padding: 15px; background: #f5f5f5; border-radius: 8px; }
+    a { color: #007aff; }
+  </style>
+</head>
+<body>
+  <h1>IPA 签名安装</h1>
+  
+  <h3>1. 获取 UDID（Ad Hoc 必需）</h3>
+  <a href="/api/udid/config" download> 下载描述文件获取 UDID</a>
+  
+  <h3>2. 上传 IPA 签名</h3>
+  <form id="form">
+    <input type="file" name="ipa" accept=".ipa" required>
+    <br>
+    <button type="submit">开始签名</button>
+  </form>
+  
+  <div id="result" class="result" style="display:none;"></div>
+
+  <script>
+    document.getElementById('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const res = await fetch('/api/sign', { method: 'POST', body: fd });
+      const data = await res.json();
+      const result = document.getElementById('result');
+      result.style.display = 'block';
+      if (data.success) {
+        result.innerHTML = `<p>签名成功！</p><a href="${data.installUrl}">点击安装（请使用 Safari）</a>`;
+      } else {
+        result.innerHTML = `<p>失败：${data.error || '未知错误'}</p>`;
+      }
+    };
+  </script>
+</body>
+</html>

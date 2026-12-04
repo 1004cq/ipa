@@ -13,19 +13,22 @@ func main() {
 
 	r := gin.Default()
 
+	// 静态文件
+	r.Static("/static", "./static")
+	r.StaticFile("/", "./static/index.html")
+	r.StaticFile("/udid-success", "./static/index.html")
+
 	// 健康检查
 	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"status":  "ok",
-			"service": "ipa-signer",
-		})
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": "ipa-signer"})
 	})
 
-	// API 路由
+	// API
 	api := r.Group("/api")
 	{
 		api.POST("/sign", handleSign(cfg))
-		api.GET("/udid", handleUDID(cfg))
+		api.GET("/udid/config", handleGetUDIDConfig(cfg))
+		api.POST("/udid/callback", handleUDIDCallback(cfg))
 	}
 
 	fmt.Printf("IPA Signer starting on :%s\n", cfg.Port)

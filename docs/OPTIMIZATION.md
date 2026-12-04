@@ -4,18 +4,20 @@
 
 - 完整的项目结构与配置管理
 - 核心签名接口实现（调用 zsign + 生成安装链接）
+- UDID 收集骨架（生成 mobileconfig + 回调处理）
+- 简单前端上传页面
 - Docker + systemd + Nginx 部署支持
 - 证书管理、架构、功能、部署文档齐全
 - 清理脚本
 
 ## 推荐下一步
 
-1. 完善 UDID 收集（生成真实 .mobileconfig + 回调处理）
+1. 完善 UDID 回调解析（解析 plist 提取 UDID）
 2. 自动解析 IPA 的 Bundle ID 和版本
-3. 添加简单前端上传页面
-4. 接入任务队列（避免并发签名阻塞）
-5. 增加基础认证（Token）
-6. 接入 App Store Connect API 自动更新描述文件
+3. 添加任务队列（避免并发签名阻塞）
+4. 增加基础认证（Token）
+5. 接入 App Store Connect API 自动更新描述文件
+6. 添加日志与监控
 
 ## 性能与稳定性建议
 
