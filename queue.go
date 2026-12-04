@@ -57,7 +57,52 @@ func NewJobQueue(cfg *Config, workers int) *JobQueue {
 	for i := 0; i < workers; i++ {
 		go jq.worker()
 	}
+	go jq.cleanupLoop()
 	return jq
+}
+
+func (jq *JobQueue) cleanupLoop() {
+	ticker := time.NewTicker(30 * time.Minute)
+	defer ticker.Stop()
+	for range ticker.C {
+		jq.cleanup()
+	}
+}
+
+func (jq *JobQueue) cleanup() {
+	cutoff := time.Now().Add(-jq.cfg.Retention)
+	jq.mu.Lock()
+	defer jq.mu.Unlock()
+	for id, job := range jq.jobs {
+		if (job.Status == StatusSuccess || job.Status == StatusFailed) && !job.FinishedAt.IsZero() && job.FinishedAt.Before(cutoff) {
+			os.Remove(job.SignedPath)
+			os.Remove(job.PlistPath)
+			os.Remove(job.LogPath)
+			delete(jq.jobs, id)
+		}
+	}
+	// Also clean orphan files older than retention
+	cleanDir(filepath.Join(jq.cfg.DataDir, "uploads"), cutoff)
+	cleanDir(filepath.Join(jq.cfg.DataDir, "signed"), cutoff)
+	cleanDir(filepath.Join(jq.cfg.DataDir, "plists"), cutoff)
+	cleanDir(filepath.Join(jq.cfg.DataDir, "logs"), cutoff)
+}
+
+func cleanDir(dir string, cutoff time.Time) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		os.Remove(filepath.Join(dir, e.Name()))
+	}
 }
 
 func (jq *JobQueue) Submit(inputPath, filename string, app AppInfo) (*Job, error) {
@@ -81,7 +126,7 @@ func (jq *JobQueue) Submit(inputPath, filename string, app AppInfo) (*Job, error
 	default:
 		delete(jq.jobs, id)
 		jq.mu.Unlock()
-		return nil, errors.New("任务队列已满")
+		return nil, errors.New("任务队列已满，请稍后重试")
 	}
 }
 
@@ -156,22 +201,22 @@ func (jq *JobQueue) process(job *Job) {
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	err = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		jq.fail(job, fmt.Errorf("签名超时（超过 %s），详情见日志", jq.cfg.JobTimeout))
+		jq.fail(job, fmt.Errorf("签名超时（超过 %s），请检查证书或网络后重试。详情见日志", jq.cfg.JobTimeout))
 		os.Remove(job.SignedPath)
 		return
 	}
 	if err != nil {
-		jq.fail(job, fmt.Errorf("zsign 执行失败：%v，详情见日志", err))
+		jq.fail(job, fmt.Errorf("签名失败：%v。请检查证书密码、描述文件是否匹配。详情见日志", err))
 		_ = os.Remove(job.SignedPath)
 		return
 	}
 	if info, statErr := os.Stat(job.SignedPath); statErr != nil || info.Size() == 0 {
-		jq.fail(job, errors.New("zsign 未生成有效的 IPA 文件，详情见日志"))
+		jq.fail(job, errors.New("签名工具未生成有效 IPA，请检查证书配置。详情见日志"))
 		_ = os.Remove(job.SignedPath)
 		return
 	}
 	if err := os.WriteFile(job.PlistPath, []byte(generateManifest(job.App, fmt.Sprintf("%s/signed/%s.ipa", strings.TrimRight(jq.cfg.BaseURL, "/"), job.ID))), 0644); err != nil {
-		jq.fail(job, fmt.Errorf("写入 manifest 失败：%w", err))
+		jq.fail(job, fmt.Errorf("生成安装清单失败：%w", err))
 		_ = os.Remove(job.SignedPath)
 		_ = os.Remove(job.PlistPath)
 		return
