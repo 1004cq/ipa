@@ -1,22 +1,25 @@
 # ipa
 
-Self-hosted iOS IPA signing service built with Go.
+Self-hosted iOS IPA signing service built with Go + zsign.
 
-使用 zsign 进行签名，支持 Ad Hoc 证书（需要 UDID）和 OTA 安装。
+专为付费个人开发者证书（Ad Hoc）设计，支持 UDID 收集、IPA 重签名与 OTA 安装。
 
-## 功能
+## 快速链接
 
-- 用户上传 IPA 进行签名
-- 自动生成 itms-services 安装链接
-- UDID 收集支持（适合个人开发者证书）
-- 基础的管理功能
+- [项目方案与架构](docs/PROJECT.md)
+- [功能清单](docs/FEATURES.md)
 
-## 快速开始
+## 核心流程
 
-详见 [docs/PROJECT.md](docs/PROJECT.md) 和 [docs/FEATURES.md](docs/FEATURES.md)。
+1. 用户获取 UDID（安装 .mobileconfig）
+2. 管理员将 UDID 加入描述文件
+3. 用户上传 IPA
+4. 服务端使用 zsign + 你的 p12 进行签名
+5. 返回 itms-services 安装链接
 
 ## 技术栈
 
-- Go
-- zsign (external)
-- Nginx + HTTPS
+- **语言**: Go
+- **签名**: zsign
+- **Web**: Gin
+- **部署**: Nginx + HTTPS + systemd

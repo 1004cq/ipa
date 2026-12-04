@@ -1,55 +1,107 @@
-# 项目方案
+# 项目方案与架构
 
-## 目标
+## 1. 项目目标
 
-自建一个 Web 服务：
-- 管理员提供 p12 证书和 mobileprovision
-- 用户上传 IPA
-- 后台使用 zsign 重签名
-- 返回 itms-services OTA 安装链接
+搭建一个完全自控的 iOS IPA 签名服务：
 
-适合付费个人开发者证书（Ad Hoc，需要 UDID）。
+- 管理员上传并固定自己的 **p12 证书** 和 **.mobileprovision 描述文件**
+- 用户只需上传 IPA
+- 后台自动调用 **zsign** 进行重签名
+- 生成 `manifest.plist` 并返回 `itms-services://` 安装链接
+- 支持 **Ad Hoc**（个人付费开发者证书，必须收集 UDID）
 
-## 架构
+## 2. 整体架构
 
 ```
-用户浏览器
-   ↓ 上传 IPA / 获取 UDID
-Go 后端 (Gin 或 标准 net/http)
-   ↓ 调用 zsign
-签名后 IPA + manifest.plist
-   ↓ HTTPS
-iPhone Safari 安装
+┌──────────────┐      ┌──────────────────┐      ┌─────────────────┐
+│   用户浏览器    │      │   Go 后端服务       │      │   文件存储          │
+│  (Safari)     │─────▶│  - 上传接口         │─────▶│  uploads/        │
+│               │      │  - UDID 收集        │      │  signed/         │
+│               │◀─────│  - 调用 zsign        │      │  plists/         │
+│               │      │  - 生成 plist        │      │  certs/          │
+└──────────────┘      │  - 返回安装链接      │      │  udids/          │
+                        └──────────────────┘      └─────────────────┘
+                                 │
+                                 ▼
+                        ┌──────────────────┐
+                        │     zsign         │
+                        │  (CLI 签名工具)     │
+                        └──────────────────┘
 ```
 
-## 技术选择
+## 3. 技术选择
 
-- **语言**: Go（单二进制部署、资源占用低、部署干净）
-- **签名引擎**: zsign
-- **Web 框架**: Gin 或 标准库
-- **存储**: 本地文件系统（初期），可后续加 SQLite
+| 组件       | 选择          | 理由 |
+|------------|---------------|------|
+| 语言       | **Go**        | 单二进制部署、内存占用低、部署干净 |
+| Web 框架   | Gin           | 简单高效，适合文件上传 |
+| 签名引擎   | **zsign**     | Linux 可直接运行，无需 Mac |
+| 存储       | 本地文件系统  | 初期简单，后续可加 SQLite |
+| 反代       | Nginx         | HTTPS、静态文件、限制上传大小 |
+| 证书       | Let's Encrypt | 必须 HTTPS |
 
-## 目录结构建议
+## 4. 目录结构
 
 ```
 /opt/ipa/
-├── certs/          # p12 + mobileprovision
-├── uploads/
-├── signed/
-├── plists/
-├── udids/
-└── server         # 编译后的二进制
+├── certs/
+│   ├── cert.p12
+│   └── profile.mobileprovision
+├── uploads/          # 临时上传
+├── signed/           # 签名后的 IPA
+├── plists/           # manifest.plist
+├── udids/            # 收集到的 UDID
+├── logs/
+└── ipa-server        # 编译后的二进制
 ```
 
-## 部署
+## 5. 核心流程
 
-- Ubuntu/Debian VPS
-- 安装 zsign
-- Nginx 反代 + HTTPS (Let's Encrypt)
-- systemd 管理服务
+### 5.1 UDID 收集
 
-## 后续优化
+1. 用户访问 `/udid`
+2. 服务端生成 `.mobileconfig`
+3. 用户在 Safari 中安装描述文件
+4. iOS 向回调地址 POST UDID
+5. 后端保存 UDID 并跳转显示
 
-- 自动解析 IPA 的 Bundle ID / 版本
+### 5.2 IPA 签名
+
+1. 用户上传 IPA
+2. 后端保存到 `uploads/`
+3. 调用 zsign：
+   ```bash
+   zsign -k certs/cert.p12 -p $PASSWORD -m certs/profile.mobileprovision -o signed/xxx.ipa -f uploads/xxx.ipa
+   ```
+4. 生成 `manifest.plist`
+5. 返回安装链接
+
+### 5.3 OTA 安装
+
+```
+itms-services://?action=download-manifest&url=https://your-domain.com/plists/xxx.plist
+```
+
+## 6. 部署要求
+
+- Ubuntu 22.04+ / Debian 12+
+- 已安装 zsign
+- Nginx + HTTPS
+- 域名解析到服务器
+- 足够磁盘空间（签名临时文件会占用）
+
+## 7. 安全注意事项
+
+- p12 密码使用环境变量
+- 限制上传大小（建议 500MB）
+- 定时清理过期文件
+- 不要把 certs 目录对外暴露
+- 建议加简单的访问控制（Token 或登录）
+
+## 8. 后续进化方向
+
+- 自动解析 IPA 的 Bundle ID、版本、图标
+- 支持修改 Bundle ID
 - App Store Connect API 自动更新描述文件
-- 用户认证与限流
+- 多证书管理
+- 任务队列与异步签名
