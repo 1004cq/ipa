@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -20,6 +21,7 @@ type Config struct {
 	QueueSize     int
 	Workers       int
 	MaxJobs       int
+	CertMu        sync.RWMutex
 }
 
 func LoadConfig() *Config {

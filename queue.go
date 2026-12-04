@@ -24,19 +24,22 @@ const (
 )
 
 type Job struct {
-	ID         string    `json:"id"`
-	Status     JobStatus `json:"status"`
-	Filename   string    `json:"filename,omitempty"`
-	App        AppInfo   `json:"app,omitempty"`
-	InstallURL string    `json:"installUrl,omitempty"`
-	Error      string    `json:"error,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
-	StartedAt  time.Time `json:"startedAt,omitempty"`
-	FinishedAt time.Time `json:"finishedAt,omitempty"`
-	InputPath  string    `json:"-"`
-	SignedPath string    `json:"-"`
-	PlistPath  string    `json:"-"`
-	LogPath    string    `json:"-"`
+	ID          string    `json:"id"`
+	Status      JobStatus `json:"status"`
+	Filename    string    `json:"filename,omitempty"`
+	App         AppInfo   `json:"app,omitempty"`
+	InstallURL  string    `json:"installUrl,omitempty"`
+	Error       string    `json:"error,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	StartedAt   time.Time `json:"startedAt,omitempty"`
+	FinishedAt  time.Time `json:"finishedAt,omitempty"`
+	InputPath   string    `json:"-"`
+	SignedPath  string    `json:"-"`
+	PlistPath   string    `json:"-"`
+	LogPath     string    `json:"-"`
+	P12Path     string    `json:"-"`
+	ProvPath    string    `json:"-"`
+	P12Password string    `json:"-"`
 }
 
 type JobQueue struct {
@@ -59,7 +62,10 @@ func NewJobQueue(cfg *Config, workers int) *JobQueue {
 
 func (jq *JobQueue) Submit(inputPath, filename string, app AppInfo) (*Job, error) {
 	id := uuid.New().String()
-	job := &Job{ID: id, Status: StatusPending, Filename: filename, App: app, CreatedAt: time.Now().UTC(), InputPath: inputPath, SignedPath: filepath.Join(jq.cfg.DataDir, "signed", id+".ipa"), PlistPath: filepath.Join(jq.cfg.DataDir, "plists", id+".plist"), LogPath: filepath.Join(jq.cfg.DataDir, "logs", id+".log")}
+	jq.cfg.CertMu.RLock()
+	p12Path, provPath, p12Password := jq.cfg.P12Path, jq.cfg.ProvPath, jq.cfg.P12Password
+	jq.cfg.CertMu.RUnlock()
+	job := &Job{ID: id, Status: StatusPending, Filename: filename, App: app, CreatedAt: time.Now().UTC(), InputPath: inputPath, SignedPath: filepath.Join(jq.cfg.DataDir, "signed", id+".ipa"), PlistPath: filepath.Join(jq.cfg.DataDir, "plists", id+".plist"), LogPath: filepath.Join(jq.cfg.DataDir, "logs", id+".log"), P12Path: p12Path, ProvPath: provPath, P12Password: p12Password}
 	jq.mu.Lock()
 	jq.pruneLocked()
 	if len(jq.jobs) >= jq.cfg.MaxJobs {
@@ -146,7 +152,7 @@ func (jq *JobQueue) process(job *Job) {
 	defer logFile.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), jq.cfg.JobTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "zsign", "-k", jq.cfg.P12Path, "-p", jq.cfg.P12Password, "-m", jq.cfg.ProvPath, "-o", job.SignedPath, "-f", job.InputPath)
+	cmd := exec.CommandContext(ctx, "zsign", "-k", job.P12Path, "-p", job.P12Password, "-m", job.ProvPath, "-o", job.SignedPath, "-f", job.InputPath)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	err = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {

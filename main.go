@@ -35,6 +35,8 @@ func main() {
 	protected.GET("/job/:id/log", handleJobLog(cfg))
 	protected.GET("/jobs", handleJobList(cfg))
 	protected.GET("/udids", handleListUDIDs(cfg))
+	protected.GET("/certificate", handleCertificateInfo(cfg))
+	protected.POST("/certificate", handleCertificateUpload(cfg))
 	api.GET("/udid/config", handleGetUDIDConfig(cfg))
 	api.POST("/udid/callback", handleUDIDCallback(cfg))
 

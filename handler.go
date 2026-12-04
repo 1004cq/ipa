@@ -17,7 +17,7 @@ var jobQueue *JobQueue
 func initQueue(cfg *Config) { jobQueue = NewJobQueue(cfg, cfg.Workers) }
 
 func ensureDataDirs(cfg *Config) error {
-	for _, name := range []string{"uploads", "signed", "plists", "udids", "logs"} {
+	for _, name := range []string{"uploads", "signed", "plists", "udids", "logs", "certs"} {
 		if err := os.MkdirAll(filepath.Join(cfg.DataDir, name), 0750); err != nil {
 			return err
 		}

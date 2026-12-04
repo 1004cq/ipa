@@ -72,4 +72,4 @@ sudo crontab -e
 
 打开服务首页后，可以在“签名安装”页面上传 IPA，在“UDID 管理”页面下载描述文件并查看已收集设备，在“任务列表”页面查看当前进程中的任务。签名失败时，点击“查看详细日志”可以查看 zsign 输出。
 
-如果启用了 `AUTH_TOKEN`，点击页面右上角“API 设置”填写 Token。Token 只保存在当前浏览器的 localStorage，服务端不会把 Token 写入任务日志。
+如果启用了 `AUTH_TOKEN`，点击页面右上角“设置”填写 Token。Token 只保存在当前浏览器的 localStorage，服务端不会把 Token 写入任务日志。设置弹窗也支持上传自己的 `.p12` 和 `.mobileprovision`，证书文件会保存到 `/opt/ipa/certs/current.*`，密码只保存在当前进程内；证书上传接口要求 `AUTH_TOKEN` 已启用。

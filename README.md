@@ -10,6 +10,7 @@
 - 生成合法的 UDID 收集 `.mobileconfig`，解析 iOS XML/binary plist 回调并保存到 `udids/udids.json`。
 - Vue 3 CDN 单页前端，包含分阶段进度、移动端/桌面端适配、任务列表、失败日志查看和 UDID 管理页面。
 - 前端支持浅色/深色主题和中文/English 切换，偏好保存在当前浏览器的 `localStorage` 中，无需改动后端配置。
+- 支持在“访问设置”中上传自己的 `.p12` 与 `.mobileprovision`，填写 p12 密码后启用为后续新任务的签名凭据。
 - 可选 API Token、Docker/Compose、systemd 和 Nginx 部署配置。
 
 ## 本地运行
@@ -28,6 +29,8 @@ make build
 `POST /api/sign` 使用 multipart 字段 `ipa` 上传 IPA，返回 `jobId`。随后轮询 `GET /api/job/:id`，状态为 `success` 时读取 `installUrl`。`GET /api/jobs` 返回当前进程内的全部任务；`GET /api/job/:id/log` 返回该任务的 zsign 日志，最多返回 1 MiB。失败任务可通过该接口定位证书、描述文件或 zsign 参数问题。
 
 `GET /api/udid/config` 下载描述文件，iPhone/iPad Safari 安装后，Apple 会回调 `POST /api/udid/callback`。已保存设备通过 `GET /api/udids` 查看。UDID 收集回调不能要求用户 Token，否则 iOS 无法提交；签名和管理接口可以通过 `AUTH_TOKEN` 保护。
+
+启用 `AUTH_TOKEN` 后，已认证用户可以通过 `POST /api/certificate` 上传 multipart 字段 `p12`、`mobileprovision` 和 `password`，或直接在前端右上角“设置”中上传。证书文件保存为 `DATA_DIR/certs/current.p12` 和 `current.mobileprovision`，密码只保存在当前进程内，不会写入 API 响应或任务日志。正在排队的任务会锁定提交时的证书配置；上传新证书只影响后续任务。服务重启后建议继续通过环境变量提供 `P12_PASSWORD`，或重新在前端上传证书。
 
 启用认证后，使用以下任一请求头：
 
