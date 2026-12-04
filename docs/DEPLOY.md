@@ -67,3 +67,9 @@ sudo crontab -e
 - 超时：调整 `JOB_TIMEOUT`，同时确认 zsign、证书和 mobileprovision 路径可读。
 - 无法安装：确认 manifest 和 IPA URL 使用 HTTPS，目标 UDID 已包含在描述文件中，且 Nginx 能返回 `application/octet-stream` 的 IPA。
 - 上传失败：检查 `MAX_UPLOAD_SIZE`、Nginx 的 `client_max_body_size` 以及数据目录权限。
+
+## 前端使用
+
+打开服务首页后，可以在“签名安装”页面上传 IPA，在“UDID 管理”页面下载描述文件并查看已收集设备，在“任务列表”页面查看当前进程中的任务。签名失败时，点击“查看详细日志”可以查看 zsign 输出。
+
+如果启用了 `AUTH_TOKEN`，点击页面右上角“API 设置”填写 Token。Token 只保存在当前浏览器的 localStorage，服务端不会把 Token 写入任务日志。

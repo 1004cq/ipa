@@ -8,7 +8,7 @@
 - 内存任务队列，支持并发 worker、状态轮询、任务列表、超时控制和 zsign 错误日志。
 - 根据真实应用信息生成 OTA `manifest.plist`，返回 `itms-services://` 安装链接。
 - 生成合法的 UDID 收集 `.mobileconfig`，解析 iOS XML/binary plist 回调并保存到 `udids/udids.json`。
-- 移动端前端，包含签名进度、安装链接和 UDID 管理页面。
+- Vue 3 CDN 单页前端，包含分阶段进度、移动端/桌面端适配、任务列表、失败日志查看和 UDID 管理页面。
 - 可选 API Token、Docker/Compose、systemd 和 Nginx 部署配置。
 
 ## 本地运行
@@ -24,7 +24,7 @@ make build
 
 ## API
 
-`POST /api/sign` 使用 multipart 字段 `ipa` 上传 IPA，返回 `jobId`。随后轮询 `GET /api/job/:id`，状态为 `success` 时读取 `installUrl`。`GET /api/jobs` 返回当前进程内的全部任务。
+`POST /api/sign` 使用 multipart 字段 `ipa` 上传 IPA，返回 `jobId`。随后轮询 `GET /api/job/:id`，状态为 `success` 时读取 `installUrl`。`GET /api/jobs` 返回当前进程内的全部任务；`GET /api/job/:id/log` 返回该任务的 zsign 日志，最多返回 1 MiB。失败任务可通过该接口定位证书、描述文件或 zsign 参数问题。
 
 `GET /api/udid/config` 下载描述文件，iPhone/iPad Safari 安装后，Apple 会回调 `POST /api/udid/callback`。已保存设备通过 `GET /api/udids` 查看。UDID 收集回调不能要求用户 Token，否则 iOS 无法提交；签名和管理接口可以通过 `AUTH_TOKEN` 保护。
 

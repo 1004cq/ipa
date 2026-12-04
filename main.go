@@ -32,6 +32,7 @@ func main() {
 	protected := api.Group("", authMiddleware(cfg))
 	protected.POST("/sign", handleSign(cfg))
 	protected.GET("/job/:id", handleJobStatus(cfg))
+	protected.GET("/job/:id/log", handleJobLog(cfg))
 	protected.GET("/jobs", handleJobList(cfg))
 	protected.GET("/udids", handleListUDIDs(cfg))
 	api.GET("/udid/config", handleGetUDIDConfig(cfg))

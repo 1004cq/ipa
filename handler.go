@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -90,6 +91,39 @@ func handleJobStatus(cfg *Config) gin.HandlerFunc {
 		c.JSON(http.StatusOK, job)
 	}
 }
+
+const maxLogResponse = 1 << 20
+
+func handleJobLog(cfg *Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		job, ok := jobQueue.Get(c.Param("id"))
+		if !ok {
+			c.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+			return
+		}
+		file, err := os.Open(job.LogPath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "任务日志尚未生成"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "读取任务日志失败"})
+			return
+		}
+		defer file.Close()
+		content, err := io.ReadAll(io.LimitReader(file, maxLogResponse+1))
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "读取任务日志失败"})
+			return
+		}
+		truncated := len(content) > maxLogResponse
+		if truncated {
+			content = content[:maxLogResponse]
+		}
+		c.JSON(http.StatusOK, gin.H{"jobId": job.ID, "status": job.Status, "content": string(content), "truncated": truncated})
+	}
+}
+
 func handleJobList(cfg *Config) gin.HandlerFunc {
 	return func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"items": jobQueue.List()}) }
 }
