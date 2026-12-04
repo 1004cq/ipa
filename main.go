@@ -10,6 +10,7 @@ import (
 
 func main() {
 	cfg := LoadConfig()
+	initQueue(cfg)
 
 	r := gin.Default()
 
@@ -27,11 +28,12 @@ func main() {
 	api := r.Group("/api")
 	{
 		api.POST("/sign", handleSign(cfg))
+		api.GET("/job/:id", handleJobStatus(cfg))
 		api.GET("/udid/config", handleGetUDIDConfig(cfg))
 		api.POST("/udid/callback", handleUDIDCallback(cfg))
 	}
 
-	fmt.Printf("IPA Signer starting on :%s\n", cfg.Port)
+	fmt.Printf("IPA Signer starting on :%s (with task queue)\n", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatal(err)
 	}

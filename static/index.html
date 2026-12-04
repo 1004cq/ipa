@@ -15,7 +15,7 @@
   <h1>IPA 签名安装</h1>
   
   <h3>1. 获取 UDID（Ad Hoc 必需）</h3>
-  <a href="/api/udid/config" download> 下载描述文件获取 UDID</a>
+  <a href="/api/udid/config" download>下载描述文件获取 UDID</a>
   
   <h3>2. 上传 IPA 签名</h3>
   <form id="form">
@@ -34,12 +34,32 @@
       const data = await res.json();
       const result = document.getElementById('result');
       result.style.display = 'block';
-      if (data.success) {
-        result.innerHTML = `<p>签名成功！</p><a href="${data.installUrl}">点击安装（请使用 Safari）</a>`;
-      } else {
+
+      if (!data.success) {
         result.innerHTML = `<p>失败：${data.error || '未知错误'}</p>`;
+        return;
       }
+
+      result.innerHTML = `<p>任务已提交，正在签名...</p><p>Job ID: ${data.jobId}</p>`;
+      pollStatus(data.jobId);
     };
+
+    async function pollStatus(jobId) {
+      const result = document.getElementById('result');
+      const timer = setInterval(async () => {
+        const res = await fetch(`/api/job/${jobId}`);
+        const job = await res.json();
+        if (job.status === 'success') {
+          clearInterval(timer);
+          result.innerHTML = `<p>签名成功！</p><a href="${job.installUrl}">点击安装（请使用 Safari）</a>`;
+        } else if (job.status === 'failed') {
+          clearInterval(timer);
+          result.innerHTML = `<p>签名失败：${job.error}</p>`;
+        } else {
+          result.innerHTML = `<p>状态：${job.status}...</p>`;
+        }
+      }, 2000);
+    }
   </script>
 </body>
 </html>
