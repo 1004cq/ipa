@@ -1,0 +1,14 @@
+[Unit]
+Description=IPA Signing Service
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/ipa
+ExecStart=/opt/ipa/ipa-server
+Restart=always
+EnvironmentFile=/opt/ipa/.env
+
+[Install]
+WantedBy=multi-user.target
