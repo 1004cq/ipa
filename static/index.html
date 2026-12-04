@@ -12,26 +12,30 @@
 </head>
 <body><div id="app" class="app">
 <header class="topbar"><div class="brand"><div class="logo">✦</div><div>IPA Studio<small>Self-hosted signing workspace</small></div></div><div class="top-actions"><button class="icon-btn" @click="toggleTheme">{{theme==='dark'?'☀':'☾'}}</button><button class="icon-btn" @click="showSettings=true">⚙</button></div></header>
-<div class="layout"><aside class="side"><p class="side-title">工作台</p><nav class="nav"><button :class="{active:view==='sign'}" @click="view='sign'">签名</button><button :class="{active:view==='udid'}" @click="view='udid'">UDID</button><button :class="{active:view==='jobs'}" @click="view='jobs'">任务</button></nav></aside>
-<main class="main"><h1>{{view==='sign'?'签名工作台':view==='udid'?'设备 UDID':'任务记录'}}</h1>
+<div class="layout"><aside class="side"><p class="side-title">工作台</p><nav class="nav"><button :class="{active:view==='sign'}" @click="view='sign'">签名</button><button :class="{active:view==='udid'}" @click="view='udid'">UDID</button><button :class="{active:view==='jobs'}" @click="view='jobs'">任务</button></nav><div class="tip">Ad Hoc 安装需要先收集设备 UDID</div></aside>
+<main class="main"><h1>{{view==='sign'?'签名工作台':view==='udid'?'设备管理':'任务记录'}}</h1><p class="subhead">{{view==='sign'?'上传 IPA 并完成签名':view==='udid'?'管理设备 UDID':'查看签名任务'}}</p>
+<div class="stats"><div class="stat"><div class="stat-label">任务总数</div><div class="stat-value">{{jobs.length}}</div></div><div class="stat"><div class="stat-label">签名成功</div><div class="stat-value">{{successCount}}</div></div><div class="stat"><div class="stat-label">设备 UDID</div><div class="stat-value">{{udids.length}}</div></div></div>
 <section v-if="view==='sign'" class="panel"><div class="panel-head"><div><h2>上传 IPA</h2><p class="hint">自动解析应用信息并签名</p></div></div><div class="upload"><input class="file-input" type="file" ref="file" accept=".ipa" @change="onFile"><label class="btn primary" @click="$refs.file.click()">选择 IPA</label><button v-if="file" class="btn ghost" style="margin-left:8px" @click="submit" :disabled="loading">开始签名</button></div>
 <div v-if="current" class="progress-wrap"><div class="progress-track"><div class="progress-bar" :style="{width:current.progress+'%'}"></div></div><div class="progress-meta"><span>{{current.message}}</span><span>{{current.progress}}%</span></div>
 <div v-if="current.app" class="app-info"><img v-if="current.app.icon" :src="current.app.icon" class="app-icon"><div v-else class="app-icon">IPA</div><div><strong>{{current.app.name}}</strong><span>{{current.app.bundleId}} · v{{current.app.version}}</span></div></div>
 <p v-if="current.installUrl" style="margin:18px 0 0"><a class="btn primary" :href="current.installUrl">使用 Safari 安装</a></p>
 <p v-if="current.status==='failed'" class="error" style="margin-top:12px">{{current.error}}</p></div></section>
+<section v-if="view==='udid'" class="panel"><div class="panel-head"><div><h2>设备 UDID</h2></div><div><a class="btn primary" href="/api/udid/config">下载描述文件</a><button class="btn ghost" style="margin-left:7px" @click="loadUDIDs">刷新</button></div></div><div class="list"><div v-for="item in udids" :key="item.udid" class="list-item"><div class="list-main"><div class="mono">{{item.udid}}</div><div class="list-meta">{{item.product||'未知'}} · {{formatDate(item.receivedAt)}}</div></div></div></div></section>
 <section v-if="view==='jobs'" class="panel"><div class="panel-head"><h2>任务列表</h2><button class="btn ghost" @click="loadJobs">刷新</button></div><div class="list"><div v-for="job in jobs" :key="job.id" class="list-item"><div><div class="list-title">{{job.filename||job.id}}</div><div class="list-meta">{{job.app?.bundleId||'-'}} · {{job.status}}</div></div><span class="badge" :class="job.status">{{job.status}}</span></div></div></section>
 </main></div>
 </div>
 <script>
 const {createApp}=Vue;
 createApp({
-  data(){return{view:'sign',file:null,loading:false,current:null,jobs:[],theme:localStorage.theme||'light'}},
-  mounted(){document.documentElement.dataset.theme=this.theme;this.requestNotify();this.loadJobs()},
+  data(){return{view:'sign',file:null,loading:false,current:null,jobs:[],udids:[],theme:localStorage.theme||'light'}},
+  computed:{successCount(){return this.jobs.filter(j=>j.status==='success').length}},
+  mounted(){document.documentElement.dataset.theme=this.theme;this.requestNotify();this.loadJobs();this.loadUDIDs()},
   methods:{
     toggleTheme(){this.theme=this.theme==='dark'?'light':'dark';localStorage.theme=this.theme;document.documentElement.dataset.theme=this.theme},
     onFile(e){this.file=e.target.files[0]},
     requestNotify(){if('Notification' in window && Notification.permission==='default') Notification.requestPermission()},
     notify(title,body){if('Notification' in window && Notification.permission==='granted') new Notification(title,{body})},
+    formatDate(d){return d?new Date(d).toLocaleString():''},
     async submit(){
       if(!this.file) return;
       this.loading=true;
@@ -61,7 +65,8 @@ createApp({
         }
       },2000);
     },
-    async loadJobs(){const res=await fetch('/api/jobs'); const d=await res.json(); this.jobs=d.items||[]}
+    async loadJobs(){const res=await fetch('/api/jobs'); const d=await res.json(); this.jobs=d.items||[]},
+    async loadUDIDs(){try{const res=await fetch('/api/udids'); const d=await res.json(); this.udids=d.items||d||[]}catch(e){}}
   }
 }).mount('#app');
 </script>
