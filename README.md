@@ -31,7 +31,7 @@ make build
 
 `POST /api/sign` 使用 multipart 字段 `ipa` 上传 IPA，返回 `jobId`。随后轮询 `GET /api/job/:id`，状态为 `success` 时读取 `installUrl`。`GET /api/jobs` 返回持久化的任务记录；`GET /api/job/:id/log` 返回该任务的 zsign 日志，最多返回 1 MiB。失败任务可通过该接口定位证书、描述文件或 zsign 参数问题。认证开启时，`POST /api/jobs/cleanup` 会清理超过 `RETENTION` 的成功/失败任务及关联文件，并返回 `removed` 数量。
 
-`GET /api/udid/config` 下载描述文件，iPhone/iPad Safari 安装后，Apple 会回调 `POST /api/udid/callback`。已保存设备通过 `GET /api/udids` 查看。UDID 收集回调不能要求用户 Token，否则 iOS 无法提交；签名和管理接口可以通过 `AUTH_TOKEN` 保护。
+UDID 页面会先创建一次性登记会话：`GET /api/udid/session` 返回 `sessionId` 和带会话参数的 `configUrl`；前端打开该地址下载描述文件，iPhone/iPad Safari 安装后，Apple 会回调 `POST /api/udid/callback?session=<sessionId>`。页面会自动轮询 `GET /api/udid/session/:id`，收到回调后直接显示本次设备信息，不再要求用户手动刷新。已保存设备通过受保护的 `GET /api/udids` 查看。UDID 配置下载和回调不能要求用户 Token，否则 iOS 无法提交；签名和管理接口可以通过 `AUTH_TOKEN` 保护。登记会话默认 10 分钟过期。
 
 启用 `AUTH_TOKEN` 后，已认证用户可以通过 `POST /api/certificate` 上传 multipart 字段 `p12`、`mobileprovision` 和 `password`，或直接在前端右上角“设置”中上传。证书文件保存为 `DATA_DIR/certs/current.p12` 和 `current.mobileprovision`，密码只保存在当前进程内，不会写入 API 响应或任务日志。正在排队的任务会锁定提交时的证书配置；上传新证书只影响后续任务。服务重启后建议继续通过环境变量提供 `P12_PASSWORD`，或重新在前端上传证书。
 

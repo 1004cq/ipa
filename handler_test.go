@@ -60,3 +60,49 @@ func TestHandleJobCleanup(t *testing.T) {
 		t.Fatalf("expected one removed job, got %d", body.Removed)
 	}
 }
+
+func TestUDIDEnrollmentSession(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := &Config{BaseURL: "https://example.com", DataDir: t.TempDir()}
+	r := gin.New()
+	r.GET("/api/udid/session", handleCreateUDIDSession(cfg))
+	r.GET("/api/udid/session/:id", handleUDIDSessionStatus())
+	r.GET("/api/udid/config", handleGetUDIDConfig(cfg))
+	r.POST("/api/udid/callback", handleUDIDCallback(cfg))
+
+	response := httptest.NewRecorder()
+	r.ServeHTTP(response, httptest.NewRequest("GET", "/api/udid/session", nil))
+	if response.Code != 200 {
+		t.Fatalf("create session status: %d", response.Code)
+	}
+	var session struct {
+		SessionID string `json:"sessionId"`
+		ConfigURL string `json:"configUrl"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &session); err != nil {
+		t.Fatal(err)
+	}
+	if session.SessionID == "" || !strings.Contains(session.ConfigURL, session.SessionID) {
+		t.Fatalf("unexpected session: %+v", session)
+	}
+
+	response = httptest.NewRecorder()
+	r.ServeHTTP(response, httptest.NewRequest("GET", "/api/udid/session/"+session.SessionID, nil))
+	if response.Code != 200 || !strings.Contains(response.Body.String(), `"waiting"`) {
+		t.Fatalf("unexpected waiting status: %d %s", response.Code, response.Body.String())
+	}
+
+	plist := `<?xml version="1.0"?><plist version="1.0"><dict><key>UDID</key><string>0000000000000000000000000000000000000001</string><key>PRODUCT</key><string>iPhone</string></dict></plist>`
+	request := httptest.NewRequest("POST", "/api/udid/callback?session="+session.SessionID, strings.NewReader(plist))
+	response = httptest.NewRecorder()
+	r.ServeHTTP(response, request)
+	if response.Code != 302 {
+		t.Fatalf("callback status: %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	r.ServeHTTP(response, httptest.NewRequest("GET", "/api/udid/session/"+session.SessionID, nil))
+	if response.Code != 200 || !strings.Contains(response.Body.String(), `"completed"`) {
+		t.Fatalf("unexpected completed status: %d %s", response.Code, response.Body.String())
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,19 @@ type UDIDRecord struct {
 }
 
 var udidMu sync.Mutex
+
+const udidSessionTTL = 10 * time.Minute
+
+type udidSession struct {
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Record    *UDIDRecord
+}
+
+var udidSessions = struct {
+	sync.Mutex
+	items map[string]*udidSession
+}{items: make(map[string]*udidSession)}
 
 func generateMobileConfig(callbackURL string) string {
 	callbackURL = xmlEscape(callbackURL)
@@ -54,11 +68,74 @@ func generateMobileConfig(callbackURL string) string {
 
 func handleGetUDIDConfig(cfg *Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		callback := strings.TrimRight(cfg.BaseURL, "/") + "/api/udid/callback"
+		sessionID := strings.TrimSpace(c.Query("session"))
+		if sessionID == "" {
+			sessionID = createUDIDSession()
+		} else if _, err := uuid.Parse(sessionID); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的 UDID 登记会话"})
+			return
+		}
+		callback := strings.TrimRight(cfg.BaseURL, "/") + "/api/udid/callback?session=" + url.QueryEscape(sessionID)
 		c.Header("Content-Type", "application/x-apple-aspen-config")
 		c.Header("Content-Disposition", `attachment; filename="udid.mobileconfig"`)
 		c.String(http.StatusOK, generateMobileConfig(callback))
 	}
+}
+
+func handleCreateUDIDSession(cfg *Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		sessionID := createUDIDSession()
+		c.JSON(http.StatusOK, gin.H{
+			"sessionId": sessionID,
+			"configUrl": strings.TrimRight(cfg.BaseURL, "/") + "/api/udid/config?session=" + url.QueryEscape(sessionID),
+			"expiresIn": int(udidSessionTTL / time.Second),
+		})
+	}
+}
+
+func handleUDIDSessionStatus() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		sessionID := strings.TrimSpace(c.Param("id"))
+		if _, err := uuid.Parse(sessionID); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的 UDID 登记会话"})
+			return
+		}
+		udidSessions.Lock()
+		session, ok := udidSessions.items[sessionID]
+		if ok && time.Since(session.UpdatedAt) > udidSessionTTL {
+			delete(udidSessions.items, sessionID)
+			ok = false
+		}
+		var record *UDIDRecord
+		if ok && session.Record != nil {
+			copy := *session.Record
+			record = &copy
+		}
+		udidSessions.Unlock()
+		if !ok {
+			c.JSON(http.StatusNotFound, gin.H{"error": "登记会话不存在或已过期"})
+			return
+		}
+		if record == nil {
+			c.JSON(http.StatusOK, gin.H{"status": "waiting"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "completed", "record": record})
+	}
+}
+
+func createUDIDSession() string {
+	id := uuid.NewString()
+	now := time.Now().UTC()
+	udidSessions.Lock()
+	for key, session := range udidSessions.items {
+		if now.Sub(session.UpdatedAt) > udidSessionTTL {
+			delete(udidSessions.items, key)
+		}
+	}
+	udidSessions.items[id] = &udidSession{CreatedAt: now, UpdatedAt: now}
+	udidSessions.Unlock()
+	return id
 }
 
 func handleUDIDCallback(cfg *Config) gin.HandlerFunc {
@@ -82,6 +159,14 @@ func handleUDIDCallback(cfg *Config) gin.HandlerFunc {
 		if err := saveUDID(cfg, record); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "保存 UDID 失败"})
 			return
+		}
+		if sessionID := strings.TrimSpace(c.Query("session")); sessionID != "" {
+			udidSessions.Lock()
+			if session, ok := udidSessions.items[sessionID]; ok {
+				session.Record = &record
+				session.UpdatedAt = time.Now().UTC()
+			}
+			udidSessions.Unlock()
 		}
 		c.Redirect(http.StatusFound, "/udid-success")
 	}

@@ -39,6 +39,8 @@ func main() {
 	protected.GET("/udids", handleListUDIDs(cfg))
 	protected.GET("/certificate", handleCertificateInfo(cfg))
 	protected.POST("/certificate", handleCertificateUpload(cfg))
+	api.GET("/udid/session", handleCreateUDIDSession(cfg))
+	api.GET("/udid/session/:id", handleUDIDSessionStatus())
 	api.GET("/udid/config", handleGetUDIDConfig(cfg))
 	api.POST("/udid/callback", handleUDIDCallback(cfg))
 
