@@ -1,11 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -28,5 +30,33 @@ func TestHandleJobLog(t *testing.T) {
 	r.ServeHTTP(response, request)
 	if response.Code != 200 || !strings.Contains(response.Body.String(), "invalid provisioning profile") {
 		t.Fatalf("unexpected response: status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
+func TestHandleJobCleanup(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	dir := t.TempDir()
+	jobQueue = &JobQueue{
+		jobs:      map[string]*Job{},
+		queue:     make(chan *Job),
+		cfg:       &Config{DataDir: dir, Retention: time.Hour},
+		statePath: filepath.Join(dir, "jobs.json"),
+	}
+	jobQueue.jobs["expired"] = &Job{ID: "expired", Status: StatusFailed, FinishedAt: time.Now().Add(-2 * time.Hour)}
+	r := gin.New()
+	r.POST("/api/jobs/cleanup", handleJobCleanup(jobQueue.cfg))
+	response := httptest.NewRecorder()
+	r.ServeHTTP(response, httptest.NewRequest("POST", "/api/jobs/cleanup", nil))
+	if response.Code != 200 {
+		t.Fatalf("unexpected response status: %d", response.Code)
+	}
+	var body struct {
+		Removed int `json:"removed"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Removed != 1 {
+		t.Fatalf("expected one removed job, got %d", body.Removed)
 	}
 }

@@ -17,7 +17,7 @@ var jobQueue *JobQueue
 func initQueue(cfg *Config) { jobQueue = NewJobQueue(cfg, cfg.Workers) }
 
 func ensureDataDirs(cfg *Config) error {
-	for _, name := range []string{"uploads", "signed", "plists", "udids", "logs", "certs"} {
+	for _, name := range []string{"uploads", "signed", "plists", "udids", "logs", "certs", "icons"} {
 		if err := os.MkdirAll(filepath.Join(cfg.DataDir, name), 0750); err != nil {
 			return err
 		}
@@ -71,9 +71,21 @@ func handleSign(cfg *Config) gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "无法读取 IPA 信息：" + err.Error()})
 			return
 		}
+		iconPath := ""
+		if len(app.IconData) > 0 {
+			iconPath = filepath.Join(cfg.DataDir, "icons", id+app.IconExt)
+			if err := os.WriteFile(iconPath, app.IconData, 0644); err == nil {
+				app.IconURL = "/icons/" + id + app.IconExt
+			}
+			app.IconData = nil
+			app.IconExt = ""
+		}
 		job, err := jobQueue.Submit(uploadPath, filepath.Base(file.Filename), app)
 		if err != nil {
 			os.Remove(uploadPath)
+			if iconPath != "" {
+				os.Remove(iconPath)
+			}
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
 			return
 		}
@@ -126,4 +138,11 @@ func handleJobLog(cfg *Config) gin.HandlerFunc {
 
 func handleJobList(cfg *Config) gin.HandlerFunc {
 	return func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"items": jobQueue.List()}) }
+}
+
+func handleJobCleanup(cfg *Config) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		removed := jobQueue.CleanupExpired()
+		c.JSON(http.StatusOK, gin.H{"success": true, "removed": removed, "retention": cfg.Retention.String()})
+	}
 }

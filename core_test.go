@@ -37,7 +37,12 @@ func TestInspectIPA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = entry.Write([]byte(`<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.demo</string><key>CFBundleShortVersionString</key><string>2.3.4</string><key>CFBundleDisplayName</key><string>Demo &amp; Test</string></dict></plist>`))
+	_, _ = entry.Write([]byte(`<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.example.demo</string><key>CFBundleShortVersionString</key><string>2.3.4</string><key>CFBundleDisplayName</key><string>Demo &amp; Test</string><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array></dict></plist>`))
+	icon, err := zw.Create("Payload/Demo.app/AppIcon60x60@2x.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = icon.Write([]byte("\x89PNG\r\n\x1a\nicon"))
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +55,9 @@ func TestInspectIPA(t *testing.T) {
 	}
 	if info.BundleID != "com.example.demo" || info.Version != "2.3.4" || info.Name != "Demo & Test" {
 		t.Fatalf("unexpected info: %+v", info)
+	}
+	if len(info.IconData) == 0 || info.IconExt != ".png" {
+		t.Fatalf("icon was not extracted: ext=%q bytes=%d", info.IconExt, len(info.IconData))
 	}
 }
 

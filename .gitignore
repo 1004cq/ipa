@@ -19,9 +19,13 @@ vendor/
 .vscode/
 
 # Local data
+data/
 uploads/
 signed/
 plists/
+logs/
+icons/
+jobs.json
 certs/
 udids/
 *.p12

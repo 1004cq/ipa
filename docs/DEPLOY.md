@@ -7,7 +7,7 @@
 ## systemd 部署
 
 ```bash
-sudo mkdir -p /opt/ipa/{certs,uploads,signed,plists,udids,logs}
+sudo mkdir -p /opt/ipa/{certs,uploads,signed,plists,udids,logs,icons}
 sudo cp certs/cert.p12 /opt/ipa/certs/
 sudo cp certs/profile.mobileprovision /opt/ipa/certs/
 sudo cp bin/ipa-server /opt/ipa/ipa-server
@@ -51,7 +51,13 @@ docker compose logs -f ipa
 
 ## 清理任务
 
-签名输入文件会在任务完成或失败后立即删除。已签名 IPA、manifest 和 zsign 日志按保留策略清理：
+签名输入文件会在任务完成或失败后立即删除。任务状态持久化在 `/opt/ipa/jobs.json`，图标保存在 `/opt/ipa/icons/`。推荐从页面或认证 API 执行批量清理：
+
+```bash
+curl -X POST -H "Authorization: Bearer $AUTH_TOKEN" https://example.com/api/jobs/cleanup
+```
+
+该接口按 `RETENTION` 删除过期的成功/失败任务及其签名 IPA、manifest、日志和图标。仍可使用以下脚本作为按文件修改时间清理的运维兜底：
 
 ```bash
 sudo cp scripts/cleanup.sh /usr/local/sbin/ipa-cleanup
@@ -70,6 +76,6 @@ sudo crontab -e
 
 ## 前端使用
 
-打开服务首页后，可以在“签名安装”页面上传 IPA，在“UDID 管理”页面下载描述文件并查看已收集设备，在“任务列表”页面查看当前进程中的任务。签名失败时，点击“查看详细日志”可以查看 zsign 输出。
+打开服务首页后，可以在“签名安装”页面上传 IPA，在“UDID 管理”页面下载描述文件并查看已收集设备，在“任务列表”页面查看持久化任务记录。签名失败时，点击“查看详细日志”可以查看 zsign 输出。签名成功后页面会尝试发送浏览器通知；未授权通知时会使用页面内提示，不影响签名结果。
 
 如果启用了 `AUTH_TOKEN`，点击页面右上角“设置”填写 Token。Token 只保存在当前浏览器的 localStorage，服务端不会把 Token 写入任务日志。设置弹窗也支持上传自己的 `.p12` 和 `.mobileprovision`，证书文件会保存到 `/opt/ipa/certs/current.*`，密码只保存在当前进程内；证书上传接口要求 `AUTH_TOKEN` 已启用。

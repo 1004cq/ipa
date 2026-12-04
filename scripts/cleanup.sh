@@ -17,7 +17,7 @@ except Exception:
 PY
 )
 minutes=$(( seconds / 60 )); [ "$minutes" -lt 1 ] && minutes=1
-for dir in uploads logs signed plists; do
+for dir in uploads logs signed plists icons; do
   [ -d "$DATA_DIR/$dir" ] && find "$DATA_DIR/$dir" -type f -mmin "+$minutes" -delete
  done
 echo "Cleanup completed at $(date -Is); retention=${RETENTION}"
