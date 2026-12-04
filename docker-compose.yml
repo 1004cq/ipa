@@ -8,4 +8,6 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - ./data:/opt/ipa
-      - ./certs:/opt/ipa/certs:ro
+      # 需要支持网页上传自己的 p12/mobileprovision，因此证书目录必须可写。
+      # 生产环境请确保 AUTH_TOKEN 已设置，并限制宿主机 certs 目录权限。
+      - ./certs:/opt/ipa/certs
