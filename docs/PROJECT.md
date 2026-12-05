@@ -96,7 +96,7 @@ itms-services://?action=download-manifest&url=https://your-domain.com/plists/xxx
 - 限制上传大小（建议 500MB）
 - 定时清理过期文件
 - 不要把 certs 目录对外暴露
-- 建议加简单的访问控制（Token 或登录）
+- 公网部署时建议由 Nginx 配置 Basic Auth 或 IP 白名单，也可以仅通过 VPN 访问
 
 ## 8. 后续进化方向
 

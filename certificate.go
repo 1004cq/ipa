@@ -28,10 +28,6 @@ func handleCertificateInfo(cfg *Config) gin.HandlerFunc {
 
 func handleCertificateUpload(cfg *Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if cfg.AuthToken == "" {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "证书管理要求先启用 AUTH_TOKEN"})
-			return
-		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, certificateUploadLimit)
 		p12, p12Header, err := c.Request.FormFile("p12")
 		if err != nil {

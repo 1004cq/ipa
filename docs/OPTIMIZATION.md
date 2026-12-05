@@ -15,7 +15,7 @@
 1. 完善 UDID 回调解析（解析 plist 提取 UDID）
 2. 自动解析 IPA 的 Bundle ID 和版本
 3. 添加任务队列（避免并发签名阻塞）
-4. 增加基础认证（Token）
+4. 增加反向代理访问控制与上传边界保护
 5. 接入 App Store Connect API 自动更新描述文件
 6. 添加日志与监控
 

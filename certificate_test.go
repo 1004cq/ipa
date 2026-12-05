@@ -15,7 +15,7 @@ import (
 func TestHandleCertificateUpload(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
-	cfg := &Config{DataDir: dir, AuthToken: "secret"}
+	cfg := &Config{DataDir: dir}
 	body := new(bytes.Buffer)
 	writer := multipart.NewWriter(body)
 	p12Part, err := writer.CreateFormFile("p12", "developer.p12")
@@ -65,17 +65,5 @@ func TestHandleCertificateUpload(t *testing.T) {
 	r.ServeHTTP(info, httptest.NewRequest("GET", "/api/certificate", nil))
 	if info.Code != 200 || bytes.Contains(info.Body.Bytes(), []byte("p12-secret")) {
 		t.Fatalf("certificate info leaked password or failed: %d %s", info.Code, info.Body.String())
-	}
-}
-
-func TestHandleCertificateUploadRequiresToken(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	cfg := &Config{DataDir: t.TempDir()}
-	r := gin.New()
-	r.POST("/api/certificate", handleCertificateUpload(cfg))
-	response := httptest.NewRecorder()
-	r.ServeHTTP(response, httptest.NewRequest("POST", "/api/certificate", nil))
-	if response.Code != 503 {
-		t.Fatalf("expected 503 without AUTH_TOKEN, got %d", response.Code)
 	}
 }

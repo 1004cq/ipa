@@ -9,5 +9,5 @@ services:
     volumes:
       - ./data:/opt/ipa
       # 需要支持网页上传自己的 p12/mobileprovision，因此证书目录必须可写。
-      # 生产环境请确保 AUTH_TOKEN 已设置，并限制宿主机 certs 目录权限。
+      # 生产环境建议限制宿主机 certs 目录权限，并通过反向代理或 VPN 控制访问。
       - ./certs:/opt/ipa/certs

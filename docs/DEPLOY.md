@@ -51,10 +51,10 @@ docker compose logs -f ipa
 
 ## 清理任务
 
-签名输入文件会在任务完成或失败后立即删除。任务状态持久化在 `/opt/ipa/jobs.json`，图标保存在 `/opt/ipa/icons/`。推荐从页面或认证 API 执行批量清理：
+签名输入文件会在任务完成或失败后立即删除。任务状态持久化在 `/opt/ipa/jobs.json`，图标保存在 `/opt/ipa/icons/`。推荐从页面或 API 执行批量清理：
 
 ```bash
-curl -X POST -H "Authorization: Bearer $AUTH_TOKEN" https://example.com/api/jobs/cleanup
+curl -X POST https://example.com/api/jobs/cleanup
 ```
 
 该接口按 `RETENTION` 删除过期的成功/失败任务及其签名 IPA、manifest、日志和图标。仍可使用以下脚本作为按文件修改时间清理的运维兜底：
@@ -78,4 +78,4 @@ sudo crontab -e
 
 打开服务首页后，可以在“签名安装”页面上传 IPA，在“UDID 管理”页面点击“开始获取 UDID”。页面会创建一个短期登记会话，下载描述文件后等待 Apple 回调；用户在 iPhone Safari 的“设置”中安装完成并返回页面后，页面会自动检查并显示本次设备信息。已收集设备会显示在 UDID 列表中。签名失败时，点击“查看详细日志”可以查看 zsign 输出。签名成功后页面会尝试发送浏览器通知；未授权通知时会使用页面内提示，不影响签名结果。
 
-如果启用了 `AUTH_TOKEN`，点击页面右上角“设置”填写 Token。Token 只保存在当前浏览器的 localStorage，服务端不会把 Token 写入任务日志。设置弹窗也支持上传自己的 `.p12` 和 `.mobileprovision`，证书文件会保存到 `/opt/ipa/certs/current.*`，密码只保存在当前进程内；证书上传接口要求 `AUTH_TOKEN` 已启用。
+页面“证书与安全”支持上传自己的 `.p12` 和 `.mobileprovision`，证书文件会保存到 `/opt/ipa/certs/current.*`，密码只保存在当前进程内。若服务部署到公网，请在 Nginx 配置 Basic Auth、IP 白名单，或通过 VPN 限制访问。

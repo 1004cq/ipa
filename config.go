@@ -14,7 +14,6 @@ type Config struct {
 	ProvPath      string
 	P12Password   string
 	DataDir       string
-	AuthToken     string
 	MaxUploadSize int64
 	JobTimeout    time.Duration
 	Retention     time.Duration
@@ -32,7 +31,6 @@ func LoadConfig() *Config {
 		ProvPath:      getEnv("PROV_PATH", "/opt/ipa/certs/profile.mobileprovision"),
 		P12Password:   os.Getenv("P12_PASSWORD"),
 		DataDir:       getEnv("DATA_DIR", "/opt/ipa"),
-		AuthToken:     os.Getenv("AUTH_TOKEN"),
 		MaxUploadSize: getEnvInt64("MAX_UPLOAD_SIZE", 500<<20),
 		JobTimeout:    getEnvDuration("JOB_TIMEOUT", 20*time.Minute),
 		Retention:     getEnvDuration("RETENTION", 24*time.Hour),

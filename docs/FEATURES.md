@@ -10,7 +10,7 @@
 - 任务完成/失败后的上传临时文件清理。
 - 符合 Apple Profile Service 格式的 mobileconfig。
 - 解析 iOS XML/binary plist 回调，保存和查看 UDID。
-- 可选 Bearer/API Token 认证。
+- 通过 Nginx、IP 白名单或 VPN 提供公网访问控制。
 - Docker、Compose、systemd、Nginx 和 cron 清理部署。
 - 移动端签名进度和 UDID 管理页面。
 

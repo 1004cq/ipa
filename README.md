@@ -14,7 +14,7 @@
 - 签名成功后可发送浏览器通知；用户未授权通知时自动降级为页面内 toast 提示。
 - 前端支持浅色/深色主题和中文/English 切换，偏好保存在当前浏览器的 `localStorage` 中，无需改动后端配置。
 - 支持在“访问设置”中上传自己的 `.p12` 与 `.mobileprovision`，填写 p12 密码后启用为后续新任务的签名凭据。
-- 可选 API Token、Docker/Compose、systemd 和 Nginx 部署配置。
+- Docker/Compose、systemd 和 Nginx 部署配置；公网访问控制由反向代理、IP 白名单或 VPN 提供。
 
 ## 本地运行
 
@@ -29,18 +29,12 @@ make build
 
 ## API
 
-`POST /api/sign` 使用 multipart 字段 `ipa` 上传 IPA，返回 `jobId`。随后轮询 `GET /api/job/:id`，状态为 `success` 时读取 `installUrl`。`GET /api/jobs` 返回持久化的任务记录；`GET /api/job/:id/log` 返回该任务的 zsign 日志，最多返回 1 MiB。失败任务可通过该接口定位证书、描述文件或 zsign 参数问题。认证开启时，`POST /api/jobs/cleanup` 会清理超过 `RETENTION` 的成功/失败任务及关联文件，并返回 `removed` 数量。
+`POST /api/sign` 使用 multipart 字段 `ipa` 上传 IPA，返回 `jobId`。随后轮询 `GET /api/job/:id`，状态为 `success` 时读取 `installUrl`。`GET /api/jobs` 返回持久化的任务记录；`GET /api/job/:id/log` 返回该任务的 zsign 日志，最多返回 1 MiB。失败任务可通过该接口定位证书、描述文件或 zsign 参数问题。`POST /api/jobs/cleanup` 会清理超过 `RETENTION` 的成功/失败任务及关联文件，并返回 `removed` 数量。
 
-UDID 页面会先创建一次性登记会话：`GET /api/udid/session` 返回 `sessionId` 和带会话参数的 `configUrl`；前端打开该地址下载描述文件，iPhone/iPad Safari 安装后，Apple 会回调 `POST /api/udid/callback?session=<sessionId>`。页面会自动轮询 `GET /api/udid/session/:id`，收到回调后直接显示本次设备信息，不再要求用户手动刷新。已保存设备通过受保护的 `GET /api/udids` 查看。UDID 配置下载和回调不能要求用户 Token，否则 iOS 无法提交；签名和管理接口可以通过 `AUTH_TOKEN` 保护。登记会话默认 10 分钟过期。
+UDID 页面会先创建一次性登记会话：`GET /api/udid/session` 返回 `sessionId` 和带会话参数的 `configUrl`；前端打开该地址下载描述文件，iPhone/iPad Safari 安装后，Apple 会回调 `POST /api/udid/callback?session=<sessionId>`。页面会自动轮询 `GET /api/udid/session/:id`，收到回调后直接显示本次设备信息，不再要求用户手动刷新。已保存设备通过 `GET /api/udids` 查看。登记会话默认 10 分钟过期。如部署到公网，请在 Nginx 中配置 Basic Auth、IP 白名单，或通过 VPN 访问。
 
-启用 `AUTH_TOKEN` 后，已认证用户可以通过 `POST /api/certificate` 上传 multipart 字段 `p12`、`mobileprovision` 和 `password`，或直接在前端右上角“设置”中上传。证书文件保存为 `DATA_DIR/certs/current.p12` 和 `current.mobileprovision`，密码只保存在当前进程内，不会写入 API 响应或任务日志。正在排队的任务会锁定提交时的证书配置；上传新证书只影响后续任务。服务重启后建议继续通过环境变量提供 `P12_PASSWORD`，或重新在前端上传证书。
+用户可以通过 `POST /api/certificate` 上传 multipart 字段 `p12`、`mobileprovision` 和 `password`，或直接在前端“证书与安全”中上传。证书文件保存为 `DATA_DIR/certs/current.p12` 和 `current.mobileprovision`，密码只保存在当前进程内，不会写入 API 响应或任务日志。正在排队的任务会锁定提交时的证书配置；上传新证书只影响后续任务。服务重启后建议继续通过环境变量提供 `P12_PASSWORD`，或重新在前端上传证书。
 
-启用认证后，使用以下任一请求头：
-
-```text
-Authorization: Bearer <AUTH_TOKEN>
-X-API-Token: <AUTH_TOKEN>
-```
 
 ## 配置
 
@@ -51,7 +45,6 @@ X-API-Token: <AUTH_TOKEN>
 | `JOB_TIMEOUT` | `20m` | 单个 zsign 任务超时 |
 | `RETENTION` | `24h` | 任务批量清理和文件清理的保留时间 |
 | `WORKERS` | `2` | 并发签名 worker 数 |
-| `AUTH_TOKEN` | 空 | 空值关闭 Token 认证 |
 
 ## 测试和检查
 

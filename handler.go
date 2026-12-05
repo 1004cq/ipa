@@ -25,24 +25,6 @@ func ensureDataDirs(cfg *Config) error {
 	return nil
 }
 
-func authMiddleware(cfg *Config) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if cfg.AuthToken == "" {
-			c.Next()
-			return
-		}
-		token := strings.TrimSpace(strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer "))
-		if token == "" {
-			token = c.GetHeader("X-API-Token")
-		}
-		if token != cfg.AuthToken {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "需要有效的 API Token"})
-			return
-		}
-		c.Next()
-	}
-}
-
 func handleSign(cfg *Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, cfg.MaxUploadSize+1<<20)
