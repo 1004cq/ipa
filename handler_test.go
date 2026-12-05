@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -107,5 +108,28 @@ func TestUDIDEnrollmentSession(t *testing.T) {
 	r.ServeHTTP(response, httptest.NewRequest("GET", "/api/udid/session/"+session.SessionID, nil))
 	if response.Code != 200 || !strings.Contains(response.Body.String(), `"completed"`) {
 		t.Fatalf("unexpected completed status: %d %s", response.Code, response.Body.String())
+	}
+}
+
+func TestUDIDRejectsUnknownSession(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cfg := &Config{BaseURL: "https://example.com", DataDir: t.TempDir()}
+	r := gin.New()
+	r.GET("/api/udid/config", handleGetUDIDConfig(cfg))
+	r.POST("/api/udid/callback", handleUDIDCallback(cfg))
+	unknown := uuid.NewString()
+
+	response := httptest.NewRecorder()
+	r.ServeHTTP(response, httptest.NewRequest("GET", "/api/udid/config?session="+unknown, nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected unknown config session to be rejected, got %d", response.Code)
+	}
+
+	plist := `<?xml version="1.0"?><plist version="1.0"><dict><key>UDID</key><string>0000000000000000000000000000000000000001</string></dict></plist>`
+	request := httptest.NewRequest("POST", "/api/udid/callback?session="+unknown, strings.NewReader(plist))
+	response = httptest.NewRecorder()
+	r.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("expected unknown callback session to be rejected, got %d", response.Code)
 	}
 }

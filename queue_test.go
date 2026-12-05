@@ -64,3 +64,24 @@ func TestJobQueueCleanupExpiredRemovesFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestJobQueueSubmitRollsBackWhenQueueIsFull(t *testing.T) {
+	dir := t.TempDir()
+	cfg := testQueueConfig(dir)
+	cfg.QueueSize = 0
+	queue := &JobQueue{jobs: map[string]*Job{}, queue: make(chan *Job), cfg: cfg, statePath: filepath.Join(dir, "jobs.json")}
+
+	if _, err := queue.Submit(filepath.Join(dir, "input.ipa"), "input.ipa", AppInfo{BundleID: "com.example.demo", Version: "1.0", Name: "Demo"}); err == nil {
+		t.Fatal("expected queue-full submission to fail")
+	}
+	if jobs := queue.List(); len(jobs) != 0 {
+		t.Fatalf("expected in-memory rollback, got %d jobs", len(jobs))
+	}
+	data, err := os.ReadFile(queue.statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "[]" {
+		t.Fatalf("expected persisted rollback, got %s", data)
+	}
+}

@@ -115,15 +115,18 @@ func (jq *JobQueue) Submit(inputPath, filename string, app AppInfo) (*Job, error
 		return nil, errors.New("任务记录已达到上限，请稍后重试")
 	}
 	jq.jobs[id] = job
+	if err := jq.persistLocked(); err != nil {
+		delete(jq.jobs, id)
+		return nil, fmt.Errorf("保存任务记录失败：%w", err)
+	}
 	select {
 	case jq.queue <- job:
-		if err := jq.persistLocked(); err != nil {
-			delete(jq.jobs, id)
-			return nil, fmt.Errorf("保存任务记录失败：%w", err)
-		}
 		return snapshotJob(job), nil
 	default:
 		delete(jq.jobs, id)
+		if err := jq.persistLocked(); err != nil {
+			log.Printf("回滚队列提交记录失败: %v", err)
+		}
 		return nil, errors.New("任务队列已满")
 	}
 }

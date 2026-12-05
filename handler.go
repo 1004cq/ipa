@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ func handleSign(cfg *Config) gin.HandlerFunc {
 		}
 		id := uuid.New().String()
 		uploadPath := filepath.Join(cfg.DataDir, "uploads", id+".ipa")
-		if err := c.SaveUploadedFile(file, uploadPath); err != nil {
+		if err := saveUploadedIPA(file, uploadPath); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "保存文件失败"})
 			return
 		}
@@ -73,6 +74,40 @@ func handleSign(cfg *Config) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusAccepted, gin.H{"success": true, "jobId": job.ID, "status": job.Status, "app": job.App, "message": "任务已提交，请轮询状态"})
 	}
+}
+
+func saveUploadedIPA(header *multipart.FileHeader, destination string) error {
+	src, err := header.Open()
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(destination), ".ipa-upload-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		_ = tmp.Close()
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(0600); err != nil {
+		return err
+	}
+	if _, err := io.Copy(tmp, src); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, destination); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }
 
 func handleJobStatus(cfg *Config) gin.HandlerFunc {

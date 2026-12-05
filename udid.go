@@ -74,6 +74,9 @@ func handleGetUDIDConfig(cfg *Config) gin.HandlerFunc {
 		} else if _, err := uuid.Parse(sessionID); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "无效的 UDID 登记会话"})
 			return
+		} else if !hasOpenUDIDSession(sessionID) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "登记会话不存在或已过期"})
+			return
 		}
 		callback := strings.TrimRight(cfg.BaseURL, "/") + "/api/udid/callback?session=" + url.QueryEscape(sessionID)
 		c.Header("Content-Type", "application/x-apple-aspen-config")
@@ -138,8 +141,33 @@ func createUDIDSession() string {
 	return id
 }
 
+func hasOpenUDIDSession(sessionID string) bool {
+	now := time.Now().UTC()
+	udidSessions.Lock()
+	defer udidSessions.Unlock()
+	session, ok := udidSessions.items[sessionID]
+	if !ok || now.Sub(session.UpdatedAt) > udidSessionTTL || session.Record != nil {
+		if ok && now.Sub(session.UpdatedAt) > udidSessionTTL {
+			delete(udidSessions.items, sessionID)
+		}
+		return false
+	}
+	return true
+}
+
 func handleUDIDCallback(cfg *Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		sessionID := strings.TrimSpace(c.Query("session"))
+		if sessionID != "" {
+			if _, err := uuid.Parse(sessionID); err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "无效的 UDID 登记会话"})
+				return
+			}
+			if !hasOpenUDIDSession(sessionID) {
+				c.JSON(http.StatusNotFound, gin.H{"error": "登记会话不存在或已过期"})
+				return
+			}
+		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 		body, err := ioReadAll(c.Request.Body)
 		if err != nil {
@@ -160,7 +188,7 @@ func handleUDIDCallback(cfg *Config) gin.HandlerFunc {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "保存 UDID 失败"})
 			return
 		}
-		if sessionID := strings.TrimSpace(c.Query("session")); sessionID != "" {
+		if sessionID != "" {
 			udidSessions.Lock()
 			if session, ok := udidSessions.items[sessionID]; ok {
 				session.Record = &record
@@ -169,7 +197,7 @@ func handleUDIDCallback(cfg *Config) gin.HandlerFunc {
 			udidSessions.Unlock()
 		}
 		redirect := "/udid-success"
-		if sessionID := strings.TrimSpace(c.Query("session")); sessionID != "" {
+		if sessionID != "" {
 			redirect += "?session=" + url.QueryEscape(sessionID)
 		}
 		c.Redirect(http.StatusFound, redirect)
